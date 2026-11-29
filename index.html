@@ -1713,7 +1713,7 @@ window.DPR_EMR_MAP = {
       plugins: { legend: { display: datasets.length > 1, position: "top", align: "start", labels: { color: ink, boxWidth: 12, boxHeight: 12 } },
         tooltip: { callbacks: { label: c => { const d = c.dataset, v = c.raw; return `${d.label ? d.label + ": " : ""}${opt.pct ? v + "%" : v}${d.nd ? ` (${d.nd[c.dataIndex]})` : ""}`; } } },
         endLabels: { enabled: !!opt.labels, fmt: v => opt.pct ? `${v}%` : v } },
-      scales: { [valAxis]: { stacked: !!opt.stacked, beginAtZero: true, max: opt.pct && !opt.stacked ? 100 : undefined,
+      scales: { [valAxis]: { stacked: !!opt.stacked, beginAtZero: true, max: opt.pct ? 100 : undefined,
           grid: { color: grid }, border: { display: false }, ticks: { color: ink, callback: v => opt.pct ? v + "%" : v } },
         [catAxis]: { stacked: !!opt.stacked, grid: { display: false }, border: { color: css("--axis") },
           ticks: { color: ink, autoSkip: false, callback(v) { return wrap(this.getLabelForValue(v), horiz ? 24 : 14); } } } } } });
@@ -1821,26 +1821,22 @@ window.DPR_EMR_MAP = {
       ["Stand-alone CCC stopped initiation and refills (B3)", r => ["yes_closed", "yes_partial"].includes(r.b3)]];
     const KGRP = [["Fully integrated", ["fully"]], ["Partially integrated (mostly / partly)", ["mostly", "partly"]], ["Separate HIV clinic (mostly / completely)", ["mostly_separate", "separate"]], ["Unsure", ["unsure"]]];
     const ics = CFG.counties.filter(c => HF1.some(r => cty(r) === c) || K.some(r => cty(r) === c));
-    const cell = (rows, f, den) => { const x = rows.filter(f).length; return den ? `${x} <span class="muted">(${pct(x, den)}%)</span>` : x; };
-    const stageRows = STAGE.map(([l, f], i) => [i ? l : `<b>${l}</b>`, ...ics.map(c => { const R = HF1.filter(r => cty(r) === c); return i ? cell(R, f, R.length) : R.length; }), i ? cell(HF1, f, HF1.length) : HF1.length]);
     const kAns = K.filter(r => r.s1_q1);
-    const kiiRows = [["<b>HCWs interviewed (answered 1.1)</b>", ...ics.map(c => kAns.filter(r => cty(r) === c).length), kAns.length],
-      ...KGRP.map(([l, codes]) => [l, ...ics.map(c => { const R = kAns.filter(r => cty(r) === c); return cell(R, r => codes.includes(r.s1_q1), R.length); }), cell(kAns, r => codes.includes(r.s1_q1), kAns.length)])];
     $("#tab-facility").innerHTML = `
-      <h2>Integration stage by county</h2>
-      <div class="card">${table(["Health facility assessment", ...ics, "Total"], stageRows, ics.map((_, i) => i + 1).concat([ics.length + 1]))}
-        <p class="note">n (% of facilities assessed in the county). B5 = ART initiation / refills delivered at the OPD now; B11–B14 = where most initiations / refills were done in Apr–Jun 2024 vs Apr–Jun 2025.</p></div>
-      <div class="card" style="margin-top:16px">${table(["KII: how HIV care is organised (1.1)", ...ics, "Total"], kiiRows, ics.map((_, i) => i + 1).concat([ics.length + 1]))}
-        <p class="note">n (% of HCWs in the county who answered 1.1).</p></div>
-      <div class="kpis" style="margin-top:16px">
+      <div class="kpis">
         ${kpi(HF1.length, "Facilities assessed")}
         ${kpi(HF1.filter(r => r.b15 === "full").length, "Fully integrated (B15)")}
         ${kpi(HF1.filter(r => r.b15 === "partial").length, "Partially integrated")}
         ${kpi(HF1.filter(r => r.b15 === "standalone").length, "Stand-alone")}
-        ${kpi(HF1.filter(r => r.eligibility === "eligible").length, "Eligible (B6 in window)", `${HF1.filter(r => r.eligibility === "not_eligible").length} not eligible`)}
       </div>
+      <h2>Integration stage by county</h2>
+      <div class="grid2">
+        ${card("ART delivery model by county (B15)", "c-stage", "% of facilities assessed in the county (latest HF assessment per facility); n/N in the tooltip.")}
+        ${card("KII: how HIV care is organised (1.1)", "c-kii", "% of HCWs in the county who answered 1.1. Partial = mostly or partly integrated; separate = mostly or completely separate.")}
+      </div>
+      <div class="card" style="margin-top:16px"><h3>Move of ART services to the OPD, by county (B3, B5, B11–B14)</h3><div class="chart tall"><canvas id="c-opd" role="img" aria-label="Move of ART services to the OPD by county"></canvas></div>
+        <p class="note">% of facilities assessed in the county. B5 = ART initiation / refills delivered at the OPD now; B11–B14 = where most initiations / refills were done in Apr–Jun 2024 vs Apr–Jun 2025; B3 = stand-alone CCC stopped initiation and refills (fully or partly).</p></div>
       <div class="grid2" style="margin-top:16px">
-        ${card("ART delivery model by county (B15)", "c-model", "Facility count. Classification rule in About tab.")}
         ${card("Where ART is delivered now (Table B5)", "c-points", "% of assessed facilities delivering ART initiation or refills at each point.")}
         ${card("AHD service availability (F1, F3, F5)", "c-ahd", "% of assessed facilities.")}
         ${card("Stock-outs ≥7 days in last 6 months (H4)", "c-stock", "Number of facilities reporting each item.")}
@@ -1852,7 +1848,14 @@ window.DPR_EMR_MAP = {
         H.map(r => [r._site, esc(SITE[r._site]?.name ?? r._site), SITE[r._site]?.county ?? "", label("hf", "b15", r.b15) || "–", (r.b6 || "–").slice(0, 7),
           r.eligibility === "eligible" ? status("good", "Eligible") : r.eligibility === "not_eligible" ? status("critical", "Not eligible") : status("", "Unknown"),
           r.a12 || "–", r.a13 || "–", r.a14 || "–"]), [6, 7, 8])}</div>`;
-    chart("c-model", "bar", cs, MODELS.map(([k, l]) => ({ label: l, data: cs.map(c => H.filter(r => r.b15 === k && SITE[r._site]?.county === c).length) })), { stacked: true });
+    const grpC = [...ics, "Total"], inC = (rows, c) => c === "Total" ? rows : rows.filter(r => cty(r) === c);
+    const share = (rows, f) => grpC.map(c => { const R = inC(rows, c); return [pct(R.filter(f).length, R.length), `${R.filter(f).length}/${R.length}`]; });
+    const stackDs = (rows, defs) => defs.map(([l, f]) => { const x = share(rows, f); return { label: l, data: x.map(y => y[0]), nd: x.map(y => y[1]) }; });
+    chart("c-stage", "bar", grpC, stackDs(HF1, [["Fully integrated", r => r.b15 === "full"], ["Partially integrated", r => r.b15 === "partial"], ["Stand-alone", r => r.b15 === "standalone"]]), { stacked: true, pct: true });
+    chart("c-kii", "bar", grpC, stackDs(kAns, KGRP.map(([l, codes]) => [l.replace(/ \(.*\)/, ""), r => codes.includes(r.s1_q1)])), { stacked: true, pct: true });
+    const OPD = STAGE.slice(4).map(([l, f]) => [l, f]);
+    chart("c-opd", "bar", OPD.map(o => o[0]), grpC.map(c => { const R = inC(HF1, c); return { label: c === "Total" ? `Total (n=${R.length})` : `${c} (n=${R.length})`,
+      data: OPD.map(([, f]) => pct(R.filter(f).length, R.length)), nd: OPD.map(([, f]) => `${R.filter(f).length}/${R.length}`) }; }), { horizontal: true, pct: true, labels: true });
     const pd = POINTS.map(([k]) => H.filter(r => r[`b5_${k}_init`] === "yes" || r[`b5_${k}_refill`] === "yes").length);
     chart("c-points", "bar", POINTS.map(p => p[1]), [{ label: "Facilities", data: pd.map(x => pct(x, n)), nd: pd.map(x => `${x}/${n}`) }], { horizontal: true, pct: true, labels: true });
     chart("c-ahd", "bar", AHD.map(a => a[1]), ACC.map(a => ({ label: a, data: AHD.map(([v]) => pct(H.filter(r => access(r[v]) === a).length, H.filter(r => access(r[v])).length)) })), { horizontal: true, stacked: true, pct: true });
