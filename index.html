@@ -1828,19 +1828,7 @@ window.DPR_EMR_MAP = {
     const kAns = K.filter(r => r.s1_q1);
     const kiiRows = [["<b>HCWs interviewed (answered 1.1)</b>", ...ics.map(c => kAns.filter(r => cty(r) === c).length), kAns.length],
       ...KGRP.map(([l, codes]) => [l, ...ics.map(c => { const R = kAns.filter(r => cty(r) === c); return cell(R, r => codes.includes(r.s1_q1), R.length); }), cell(kAns, r => codes.includes(r.s1_q1), kAns.length)])];
-    // narrative, as in the report
-    const nF = HF1.filter(r => r.b15 === "full"), byC = (rows, f) => ics.map(c => [c, rows.filter(r => cty(r) === c && f(r)).length]);
-    const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
-    const kFull = kAns.filter(r => r.s1_q1 === "fully").length, kPart = kAns.filter(r => ["mostly", "partly"].includes(r.s1_q1));
-    const kPartC = byC(kPart, () => true).filter(x => x[1]);
-    const narrative = HF1.length ? `Integration is at different stages across counties. <b>${nF.length} of ${HF1.length}</b> facilities were fully integrated
-      (${list(byC(nF, () => true).map(([c, x]) => `${x || "none"} in ${c}`))}).
-      ART initiation is now done at the OPD in <b>${HF1.filter(r => yes(r.b5_opd_init)).length}</b> facilities and refills in <b>${HF1.filter(r => yes(r.b5_opd_refill)).length}</b>
-      (most initiations moved from the CCC to the OPD at ${HF1.filter(STAGE[6][1]).length} and most refills at ${HF1.filter(STAGE[7][1]).length}).
-      ${kAns.length ? `In the KIIs, <b>${kFull} of ${kAns.length}</b> HCWs described their facility as fully integrated; ${kPart.length} described partial integration${kPartC.length ? ` (${list(kPartC.map(([c, x]) => `${x} in ${c}`))})` : ""}.` : ""}` : "No HF assessments yet.";
     $("#tab-facility").innerHTML = `
-      <div class="card"><h3>Key findings</h3><p style="margin:0;line-height:1.6">${narrative}</p>
-        <p class="note">Generated from the data in view (latest HF assessment per facility; KII question 1.1). Qualitative context (e.g. AMPATH-linked chronic-care models in Uasin Gishu) comes from the KII notes.</p></div>
       <h2>Integration stage by county</h2>
       <div class="card">${table(["Health facility assessment", ...ics, "Total"], stageRows, ics.map((_, i) => i + 1).concat([ics.length + 1]))}
         <p class="note">n (% of facilities assessed in the county). B5 = ART initiation / refills delivered at the OPD now; B11–B14 = where most initiations / refills were done in Apr–Jun 2024 vs Apr–Jun 2025.</p></div>
