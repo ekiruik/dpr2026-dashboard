@@ -212,8 +212,6 @@ License: MIT
     <span id="mode-badge" class="badge"></span>
     <span id="updated" class="muted"></span>
     <button id="reload" type="button">Refresh data</button>
-    <button id="dl-freq" type="button" title="Frequencies for all tools, with the current filters">Download frequencies (Excel)</button>
-    <button id="dl-pl" type="button" title="All Patient-Level records (ODK + EMR) with every variable, cleaned">Download Patient-Level data (Excel)</button>
     <button id="theme" type="button">Dark / light</button>
     <button id="logout" type="button" hidden>Log out</button>
   </div>
@@ -2727,8 +2725,8 @@ window.DPR_EMR_MAP = {
     ["#f-fac", "#f-level", "#f-own", "#f-model", "#f-src"].forEach(s => $(s).addEventListener("change", render));
     $("#f-clear").addEventListener("click", () => { document.querySelectorAll(".filters select").forEach(x => x.value = ""); cascade(); render(); });
     $("#reload").addEventListener("click", refresh);
-    $("#dl-pl").addEventListener("click", () => { try { downloadMergedPL(); } catch (e) { banner("Could not build the Patient-Level file: " + e.message, true); } });
-    $("#dl-freq").addEventListener("click", () => { try { downloadFrequencies(); } catch (e) { banner("Could not build the frequency file: " + e.message, true); } });
+    $("#dl-pl")?.addEventListener("click", () => { try { downloadMergedPL(); } catch (e) { banner("Could not build the Patient-Level file: " + e.message, true); } });
+    $("#dl-freq")?.addEventListener("click", () => { try { downloadFrequencies(); } catch (e) { banner("Could not build the frequency file: " + e.message, true); } });
     $("#logout").addEventListener("click", () => { try { sessionStorage.removeItem("dpr-session"); } catch (e) {} location.reload(); });
     try { const t = localStorage.getItem("dpr-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
     $("#theme").addEventListener("click", () => {
