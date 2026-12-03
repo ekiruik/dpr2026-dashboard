@@ -151,6 +151,25 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--s1); cursor: pointer; font: inherit; text-decoration: underline; }
 .linkbtn.on { font-weight: 700; text-decoration: none; }
 
+/* DPR report pages (Patient outcomes) */
+.dpr-page { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; margin-top: 18px; overflow: hidden; }
+.dpr-page > h3 { background: #6A0A78; color: #fff; margin: 0; padding: 10px 16px; font-size: 19px; text-align: center; }
+.dpr-body { padding: 14px 18px 10px; }
+.dpr-body h4 { margin: 6px 0 4px; font-size: 14px; text-align: center; }
+.dpr-body .chart { position: relative; }
+.dpr-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; margin-bottom: 8px; }
+.dpr-grid3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 230px; gap: 18px; align-items: center; }
+.dpr-grid3e { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.dpr-side .dpr-call { color: #8a2a9a; font-weight: 700; font-size: 17px; margin: 10px 0; }
+.dpr-side .note { font-size: 12px; }
+.dpr-big { font-size: 44px; font-weight: 800; margin: 4px 0 12px; }
+.dpr-tabs { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+.dpr-tab { border-collapse: collapse; font-size: 13px; }
+.dpr-tab th, .dpr-tab td { border: 1px solid var(--text-secondary); padding: 3px 10px; text-align: left; position: static; }
+.dpr-sum { text-align: center; font-size: 12px; margin: 0 0 4px; }
+.dpr-src { font-size: 11px; color: var(--text-secondary); margin: 8px 0 0; }
+@media (max-width: 900px) { .dpr-grid2, .dpr-grid3, .dpr-grid3e { grid-template-columns: minmax(0, 1fr); } }
+
 </style>
 <script>
 /* @license
@@ -212,6 +231,7 @@ License: MIT
     <span id="mode-badge" class="badge"></span>
     <span id="updated" class="muted"></span>
     <button id="reload" type="button">Refresh data</button>
+    <button id="dl-list" type="button" title="Records analysed for the HF, Patient-Level and KII datasets, the derived analysis variables and the numbers behind the charts (current filters)">Download analysis listing (Excel)</button>
     <button id="theme" type="button">Dark / light</button>
     <button id="logout" type="button" hidden>Log out</button>
   </div>
@@ -1587,6 +1607,17 @@ window.DPR_EMR_MAP = {
           else if (st === "2") r[`ltfu_date_${t}`] = when; else if (st === "3") r[`art_stop_date_${t}`] = when;
           else if (st === "4") r[`transfer_date_${t}`] = when; else if (st === "5") r[`death_date_${t}`] = when; });
         ["6m", "12m", "24m"].forEach(t => { r[`vl_done_${t}`] = vl(r[`care_status_${t}`]); r[`vl_result_${t}`] = r[`vl_done_${t}`] === "1" ? pick(["1", "1", "1", "1", "2", "3"]) : ""; });
+        ["6m", "12m", "24m"].forEach(t => { const st = r[`care_status_${t}`]; if (!st) return; const act = st === "1";
+          if (st === "2") { r[`traced_${t}`] = pick(["1", "2", "3"]); r[`resumed_care_${t}`] = pick(["1", "2", "2"]); }
+          if (act || r[`resumed_care_${t}`] === "1") {
+            r[`dsd_model_${t}`] = pick(["1", "1", "1", "2", "2", "3", "5", "7", "10"]); r[`art_months_disp_${t}`] = pick(["1", "2", "3", "3", "3", "6", "6", "7"]);
+            r[`new_oi_${t}`] = pick(["2", "2", "2", "1", "3"]); r[`oi_diagnoses_${t}`] = r[`new_oi_${t}`] === "1" ? pick(["2", "8", "5", "11", "13"]) : "";
+            r[`clinical_contact_${t}`] = pick(["1", "1", "1", "2", "3"]);
+            if (r[`clinical_contact_${t}`] === "1") { r[`art_renewal_count_${t}`] = String(Math.floor(rnd() * 2)); r[`renew_clinical_count_${t}`] = String(1 + Math.floor(rnd() * (t === "24m" ? 5 : 4)));
+              r[`clinical_services_${t}`] = ["1", "2", "4", "5", "9", "11"].filter(() => rnd() < 0.6).join(" ") || "1"; }
+            r[`tpt_received_${t}`] = pick(["1", "1", "2", "3"]); }
+          if (r[`vl_result_${t}`] === "3") { r[`eac_received_${t}`] = pick(["1", "1", "2"]); if (r[`eac_received_${t}`] === "1") r[`eac_complete_${t}`] = pick(["1", "2"]);
+            if (r[`eac_complete_${t}`] === "1") { r[`repeat_vl_done_${t}`] = pick(["1", "1", "2"]); if (r[`repeat_vl_done_${t}`] === "1") r[`repeat_vl_result_${t}`] = pick(["1", "1", "3"]); } } });
         pl.push(r);
       }
       for (let k = 0; k < 2 + Math.floor(rnd() * 2); k++) kii.push({ _site: s.id, _date: d, site_id: s.id,
@@ -2220,6 +2251,7 @@ window.DPR_EMR_MAP = {
     const linked = P.filter(r => r._hf).length;
     const groups = [["full", "Fully integrated"], ["partial", "Partially integrated"], ["standalone", "Stand-alone"]];
     const cs = CFG.counties.filter(c => P.some(r => SITE[r._site]?.county === c));
+    const DPR = renderDPR(P);
     $("#tab-patients").innerHTML = `
       <div class="kpis">
         ${kpi(P.length.toLocaleString(), "Patient records", `${P.filter(r => r.cohort === "1").length} in 12-month · ${P.filter(r => r.cohort === "2").length} in 24-month cohort`)}
@@ -2229,12 +2261,7 @@ window.DPR_EMR_MAP = {
         ${kpi(p("cd4") != null ? p("cd4") + "%" : "–", "Baseline CD4 done", fmtPct(...I.cd4))}
         ${kpi(p("crag") != null ? p("crag") + "%" : "–", "CrAg screened among AHD", fmtPct(...I.crag))}
       </div>
-      <div class="grid2" style="margin-top:16px">
-        ${card("Retained on ART, by follow-up point and cohort", "c-ret", "Alive and active among records with a documented care status, transfers out excluded; transferred out / died carried forward to later points.")}
-        ${card("Viral load cascade", "c-vl", "VL done among eligible records with an answer; suppression = &lt;200 copies/mL among results.")}
-        ${card("Baseline AHD cascade", "c-ahdc", "AHD = WHO stage 3/4, age &lt;5 or CD4 &lt;200 at ART start. TB-LAM, Xpert, CrAg among AHD.")}
-        ${card("Retained on ART at 12 months, by facility integration model", "c-model12", "Model from the HF assessment (B15), linked to each record on the MFL code.")}
-      </div>
+      ${DPR.html}
       <h2>Key programme indicators by cohort</h2>
       <p class="note">Same definitions as the patient-level analysis R script (DPR2026_patient_level_analysis.R): skip-rule denominators, care status carried forward, retention excluding transfers out.</p>
       <div class="card"><h3>Baseline (at ART initiation)</h3>${indicatorTableHtml(P, ["Baseline"])}</div>
@@ -2259,16 +2286,287 @@ window.DPR_EMR_MAP = {
         cs.concat(["All"]).map(c => { const rows = c === "All" ? P : P.filter(r => SITE[r._site]?.county === c), x = ind(rows);
           return [c === "All" ? "<b>All</b>" : c, rows.length, fmtPct(...x.ret_6m), fmtPct(...x.ret_12m), fmtPct(...x.ret_24m), fmtPct(...x.vls_12m), fmtPct(...x.cd4), fmtPct(...x.tpt)]; }), [1, 2, 3, 4, 5, 6, 7])}</div>`;
     const coh = [["1", "12-month cohort"], ["2", "24-month cohort"]];
-    chart("c-ret", "bar", T3.map(t => t[1]), coh.map(([k, l]) => { const x = ind(P.filter(r => r.cohort === k)); return { label: l, data: T3.map(([t]) => k === "1" && t === "24m" ? null : pct(...x[`ret_${t}`])), nd: T3.map(([t]) => `${x[`ret_${t}`][0]}/${x[`ret_${t}`][1]}`) }; }), { pct: true, labels: true });
-    chart("c-vl", "bar", T3.map(t => t[1]), [["vlcov", "VL coverage"], ["vls", "VL suppression"]].map(([k, l]) => ({ label: l, data: T3.map(([t]) => pct(...I[`${k}_${t}`])), nd: T3.map(([t]) => I[`${k}_${t}`].join("/")) })), { pct: true, labels: true });
-    const ac = [["cd4", "CD4 done"], ["ahd", "AHD at baseline"], ["lam", "TB-LAM (AHD)"], ["xpert", "Xpert (AHD)"], ["crag", "CrAg (AHD)"]];
-    chart("c-ahdc", "bar", ac.map(a => a[1]), [{ label: "Records", data: ac.map(([k]) => pct(...I[k])), nd: ac.map(([k]) => I[k].join("/")) }], { horizontal: true, pct: true, labels: true });
-    const mg = groups.map(([k]) => ind(P.filter(r => model(r) === k)).ret_12m);
+    DPR.draw();
     renderCascade(P);
     $("#casc-id").addEventListener("change", e => { CASC_ID = e.target.value; renderCascade(P); });
     renderKM(P);
     $("#km-by").addEventListener("change", e => { KM_BY = e.target.value; renderKM(P); });
-    chart("c-model12", "bar", groups.map(g => g[1]), [{ label: "Retained at 12 months", data: mg.map(x => pct(...x)), nd: mg.map(x => x.join("/")) }], { horizontal: true, pct: true, labels: true });
+  }
+
+  // ---------------------------------------------------------------- DPR report pages (Patient outcomes, DPR 2022 dashboard layout)
+  const DPC = { lb: "#1E88FF", nv: "#1223A0", pu: "#6A0A78", gr: "#138A1C", rd: "#D94452", or: "#E46C3A", gy: "#BDBDBD", tl: "#0B6E4F",
+    sky: "#7FBBF5", mid: "#5F6FD6", dk: "#0B1560", yl: "#F5B70A" };
+  const LIGHT = new Set([DPC.gy, DPC.yl, DPC.sky]);
+  const COH2 = [["1", "12M cohort (started 2025)", ["6m", "12m"], DPC.lb, "12M cohort"], ["2", "24M cohort (started 2024)", ["6m", "12m", "24m"], DPC.nv, "24M cohort"]];
+  const TPL = { "6m": "6M", "12m": "12M", "24m": "24M" }, PER = { "6m": "0-6M", "12m": "6-12M", "24m": "12-24M" };
+  const CP = [["1", "6m", DPC.sky], ["2", "6m", DPC.lb], ["1", "12m", DPC.mid], ["2", "12m", DPC.nv], ["2", "24m", DPC.dk]];     // cohort × period
+  const cpLabel = ([k, t], per) => `${k === "1" ? "12M" : "24M"} cohort, ${per ? PER[t] : TPL[t]}`;
+  const inCare = (r, t) => outAt(r, t) === "1" || r[`resumed_care_${t}`] === "1";
+  const pc = (n, d) => d ? Math.round(100 * n / d) : null;
+  const hasC = (v, c) => String(v || "").split(/\s+/).includes(c);
+  const intensity = v => ["2", "3", "4", "5", "6", "7", "8"].includes(v) ? "LIM" : v === "1" ? "MIM" : v === "9" ? "Other" : "Not documented";
+  const mmdCat = v => ["1", "2"].includes(v) ? "Less than 3 months" : ["3", "4", "5"].includes(v) ? "3–5 months" : v === "6" ? "6 months" : "";
+  const quart = a => { const x = a.slice().sort((p, q) => p - q), n = x.length; if (!n) return null;
+    const q = p => { const h = p * (n - 1), lo = Math.floor(h); return x[lo] + (h - lo) * ((x[lo + 1] ?? x[lo]) - x[lo]); }; return [q(.25), q(.5), q(.75)]; };
+
+  const inLabels = { id: "inLabels", afterDatasetsDraw(ch, _a, o) {
+    if (!o?.enabled) return; const { ctx } = ch; ctx.save(); ctx.font = "12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ch.data.datasets.forEach((ds, i) => { const m = ch.getDatasetMeta(i); if (m.hidden) return;
+      m.data.forEach((el, j) => { const v = ds.data[j]; if (!v || v < 3 || Math.abs(el.base - el.y) < 13) return;
+        ctx.fillStyle = LIGHT.has(ds.color) ? "#222" : "#fff"; ctx.fillText(`${Math.round(v)}%`, el.x, (el.y + el.base) / 2); }); });
+    ctx.restore(); } };
+  const whiskers = { id: "whiskers", afterDatasetsDraw(ch) {
+    const { ctx } = ch; ch.data.datasets.forEach((ds, i) => { if (!ds.iqr) return; const m = ch.getDatasetMeta(i), y = ch.scales.y;
+      m.data.forEach((el, j) => { const q = ds.iqr[j]; if (!q) return; const a = y.getPixelForValue(q[0]), b = y.getPixelForValue(q[1]);
+        ctx.save(); ctx.strokeStyle = "#777"; ctx.lineWidth = 1.5; ctx.beginPath();
+        [[el.x, a, el.x, b], [el.x - 7, a, el.x + 7, a], [el.x - 7, b, el.x + 7, b]].forEach(([x1, y1, x2, y2]) => { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); });
+        ctx.stroke(); ctx.restore(); }); }); } };
+  Chart.register(inLabels, whiskers);
+
+  function dchart(id, labels, datasets, opt = {}) {
+    if (charts[id]) charts[id].destroy(); const el = document.getElementById(id); if (!el) return;
+    const ink = css("--text-secondary"), grid = css("--grid");
+    datasets.forEach(d => { d.backgroundColor = d.color; d.borderColor = opt.donut ? css("--surface-1") : d.color; d.borderWidth = opt.donut ? 2 : 0;
+      d.maxBarThickness = opt.thick || 64; d.categoryPercentage = opt.cat ?? 0.8; d.barPercentage = 0.92; });
+    const tip = { callbacks: { label: c => { const d = c.dataset; return `${d.label ? d.label + ": " : ""}${opt.pct ? c.raw + "%" : c.raw}${d.nd ? ` (${d.nd[c.dataIndex]})` : ""}${d.iqr?.[c.dataIndex] ? ` IQR ${d.iqr[c.dataIndex].join("–")}` : ""}`; } } };
+    if (opt.donut) {
+      charts[id] = new Chart(el, { type: "doughnut", data: { labels, datasets }, options: { responsive: true, maintainAspectRatio: false, animation: false, cutout: "55%",
+        plugins: { legend: { position: "right", labels: { color: ink, boxWidth: 14 } }, tooltip: tip, endLabels: { enabled: false } } } }); return; }
+    const st = !!opt.stacked;
+    charts[id] = new Chart(el, { type: "bar", data: { labels, datasets }, options: { responsive: true, maintainAspectRatio: false, animation: false,
+      layout: { padding: { top: opt.top ? 22 : 6, right: 8 } },
+      plugins: { legend: { display: opt.legend ?? datasets.length > 1, position: "bottom", labels: { color: ink, boxWidth: 14, boxHeight: 12 } }, tooltip: tip,
+        endLabels: { enabled: !!opt.top, fmt: v => opt.pct ? `${v}%` : v }, inLabels: { enabled: st && opt.pct } },
+      scales: { y: { stacked: st, beginAtZero: true, max: opt.max ?? (opt.pct && st ? 100 : undefined), display: opt.yaxis !== false,
+          grid: { color: grid }, border: { display: false }, ticks: { color: ink, callback: v => opt.pct ? v + "%" : v },
+          title: opt.ytitle ? { display: true, text: opt.ytitle, color: ink } : { display: false } },
+        x: { stacked: st, grid: { display: false }, border: { color: css("--axis") }, ticks: { color: ink, autoSkip: false, maxRotation: 0, callback(v) { return wrap(this.getLabelForValue(v), opt.wrap || 12); } } } } } });
+  }
+
+  /** Every number behind the report pages. A panel: { id, page, title, kind: stack | group | count | median, x, series: [{ label, color, n: [], d: [] }] }.
+   *  The same panels feed the charts and the "Chart data" sheet of the analysis listing. */
+  function dprData(P) {
+    const coh = k => P.filter(r => r.cohort === k), panels = [], text = {};
+    const pan = o => { panels.push(o); return o; };
+    const S = (label, color, n, d) => ({ label, color, n, d });
+    // 1 characteristics
+    text.N = P.length;
+    pan({ id: "dpr-coh", page: "Recipient of care characteristics", title: "RoCs by cohort", kind: "donut", x: COH2.map(c => c[4] + (c[0] === "1" ? " (2025)" : " (2024)")),
+      series: [S("RoCs", COH2.map(c => c[3]), COH2.map(([k]) => coh(k).length), COH2.map(() => P.length))] });
+    text.sex = [["Female", "2"], ["Male", "1"]].map(([l, c]) => [l, P.filter(r => r.sex === c).length]);
+    const noSex = P.filter(r => !["1", "2"].includes(r.sex)).length; if (noSex) text.sex.push(["Not documented", noSex]);
+    text.pop = [["General population", r => r.pop_type === "1"], ["Key population", r => r.pop_type === "2"], ["Not documented", r => !["1", "2"].includes(r.pop_type)]].map(([l, f]) => [l, P.filter(f).length]);
+    const kp = P.filter(r => r.pop_type === "2"), kpL = CODES.pl.lists[CODES.pl.vars.key_pop_specify?.list] || {};
+    text.kp = Object.entries(countBy(kp.filter(r => r.key_pop_specify), r => r.key_pop_specify)).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${n} ${String(kpL[c] || c).replace(/\s*\[.*\]/, "")}`);
+    COH2.forEach(([k, l, , col]) => { const C = coh(k), A = C.filter(r => ageGroup(r)), F = C.filter(r => ["1", "2"].includes(r.sex));
+      pan({ id: `dpr-age${k}`, page: "Recipient of care characteristics", title: `${l}: age at ART initiation | ${pc(F.filter(r => r.sex === "2").length, F.length) ?? "–"}% female`, kind: "group", x: AGE_GROUPS,
+        series: [S("Age group", col, AGE_GROUPS.map(g => A.filter(r => ageGroup(r) === g).length), AGE_GROUPS.map(() => A.length))] }); });
+    // 2 outcomes, % of initiated, carried forward
+    const OUT = [["Alive & on ART", DPC.gr, x => x === "1"], ["Dead", DPC.rd, x => x === "5"], ["LTFU", DPC.pu, x => x === "2"], ["Stopped ART", DPC.lb, x => x === "3"],
+      ["Transferred out", DPC.or, x => x === "4"], ["Not documented", DPC.gy, x => !["1", "2", "3", "4", "5"].includes(x)]];
+    COH2.forEach(([k, l, tps]) => { const C = coh(k);
+      pan({ id: `dpr-out${k}`, page: "Recipient of care outcomes by cohort and time point", title: l, kind: "stack", x: tps.map(t => TPL[t]),
+        series: OUT.map(([lab, col, f]) => S(lab, col, tps.map(t => C.filter(r => f(outAt(r, t))).length), tps.map(() => C.length))) }); });
+    text.ret12 = COH2.map(([k, , , , s]) => [s, pc(coh(k).filter(r => outAt(r, "12m") === "1").length, coh(k).length)]).reverse();
+    // 3 model intensity among RoCs in care
+    const INT = [["LIM (less intensive: fast track, FADG, CAGs, community distribution)", DPC.lb, "LIM"], ["MIM (more intensive: standard care)", DPC.nv, "MIM"],
+      ["Other model", DPC.mid, "Other"], ["Not documented", DPC.gy, "Not documented"]];
+    COH2.forEach(([k, l, tps]) => { const C = coh(k);
+      pan({ id: `dpr-lim${k}`, page: "ART model intensity among RoCs in care, by cohort and time point", title: l, kind: "stack", x: tps.map(t => TPL[t]),
+        series: INT.map(([lab, col, cat]) => S(lab, col, tps.map(t => C.filter(r => inCare(r, t) && intensity(r[`dsd_model_${t}`]) === cat).length), tps.map(t => C.filter(r => inCare(r, t)).length))).filter(s => s.n.some(Boolean)) }); });
+    // 4 modified cascade (counts) and 5 cascade by time point (% of initiated)
+    text.casc = [];
+    [["1", "12m"], ["2", "12m"], ["2", "24m"]].forEach(([k, t], i) => { const C = coh(k), c = COH2.find(x => x[0] === k), ic = C.filter(r => inCare(r, t));
+      const v = [C.length, C.filter(r => outAt(r, t) === "1").length, ic.filter(r => r[`vl_done_${t}`] === "1").length,
+        ic.filter(r => r[`vl_done_${t}`] === "1" && r[`vl_result_${t}`] === "1").length, ic.filter(r => intensity(r[`dsd_model_${t}`]) === "LIM").length];
+      pan({ id: `dpr-casc${i}`, page: "Modified HIV care cascade", title: `${c[4]} (started ${k === "1" ? 2025 : 2024}), ${TPL[t]}`, kind: "count",
+        x: ["Initiated on ART", "Active on ART", "VL test done", "Suppressed <200", "Enrolled in LIM"], series: [S("RoCs", [c[3], c[3], c[3], c[3], DPC.tl], v, v.map(() => C.length))] });
+      text.casc.push([`Of initiated: active ${pc(v[1], v[0]) ?? "–"}% | VL tested ${pc(v[2], v[0]) ?? "–"}% | suppressed ${pc(v[3], v[0]) ?? "–"}%`,
+        `Tested of in care ${pc(v[2], ic.length) ?? "–"}% | suppressed of tested ${pc(v[3], v[2]) ?? "–"}%`]); });
+    COH2.forEach(([k, l, tps]) => { const C = coh(k), N = tps.map(() => C.length);
+      pan({ id: `dpr-ct${k}`, page: "Modified HIV care cascade by time point (% of RoCs initiated)", title: l, kind: "group", x: tps.map(t => TPL[t]),
+        series: [S("Initiated on ART", DPC.gy, N, N), S("Retained on ART", DPC.lb, tps.map(t => C.filter(r => outAt(r, t) === "1").length), N),
+          S("VL test done", DPC.pu, tps.map(t => C.filter(r => inCare(r, t) && r[`vl_done_${t}`] === "1").length), N),
+          S("VL suppressed <200", DPC.gr, tps.map(t => C.filter(r => inCare(r, t) && r[`vl_done_${t}`] === "1" && r[`vl_result_${t}`] === "1").length), N)] }); });
+    // 6 ART model (detail) among RoCs in care
+    const MOD = [["Standard care", DPC.nv, ["1"]], ["Facility fast track", DPC.lb, ["2"]], ["Facility ART distribution group", DPC.sky, ["3"]], ["AYP club", DPC.mid, ["4"]],
+      ["HCW- or peer-led CAG", DPC.tl, ["5", "6"]], ["Community individual distribution", DPC.yl, ["7"]], ["Community pharmacy", DPC.or, ["8"]], ["Other", DPC.pu, ["9"]], ["Not documented", DPC.gy, null]];
+    COH2.forEach(([k, l, tps]) => { const C = coh(k);
+      pan({ id: `dpr-mod${k}`, page: "ART model by cohort and time point", title: l, kind: "stack", x: tps.map(t => TPL[t]),
+        series: MOD.map(([lab, col, cs]) => S(lab, col, tps.map(t => C.filter(r => inCare(r, t) && (cs ? cs.includes(r[`dsd_model_${t}`]) : !/^[1-9]$/.test(r[`dsd_model_${t}`] || ""))).length),
+          tps.map(t => C.filter(r => inCare(r, t)).length))).filter(s => s.n.some(Boolean)) }); });
+    // 7 clinical contacts
+    const cpx = CP.map(cp => cpLabel(cp, true));
+    const med = CP.map(([k, t]) => quart(coh(k).filter(r => r[`clinical_contact_${t}`] === "1").map(r => num(r[`renew_clinical_count_${t}`])).filter(x => x != null)));
+    pan({ id: "dpr-cc", page: "Clinical contacts and ART pickups, by cohort and period", title: "ART renewal with clinical assessment (median, IQR)", kind: "median", x: cpx,
+      series: [{ label: "Median contacts", color: CP.map(([k]) => k === "1" ? DPC.lb : DPC.nv), n: med.map(q => q ? q[1] : null), d: CP.map(([k, t]) => coh(k).filter(r => r[`clinical_contact_${t}`] === "1" && num(r[`renew_clinical_count_${t}`]) != null).length), iqr: med.map(q => q ? [q[0], q[2]] : null) }] });
+    text.cc = CP.filter(([k, t]) => coh(k).some(r => ["1", "2"].includes(r[`clinical_contact_${t}`]))).map(([k, t]) => { const A = coh(k).filter(r => ["1", "2"].includes(r[`clinical_contact_${t}`])), q = quart(coh(k).filter(r => r[`clinical_contact_${t}`] === "1").map(r => num(r[`art_renewal_count_${t}`])).filter(x => x != null));
+      return `${cpLabel([k, t], true)}: any clinical contact ${pc(A.filter(r => r[`clinical_contact_${t}`] === "1").length, A.length) ?? "–"}%, ART-renewal-only median ${q ? q[1] : "–"}`; });
+    const SVC = [["Adherence counselling", "2"], ["VL results review", "4"], ["NCD screening", "9"], ["Mental health assessment", "11"], ["TB screening", "5"]];
+    pan({ id: "dpr-svc", page: "Clinical contacts and ART pickups, by cohort and period", title: "What happened at clinical contacts (% of RoCs with a contact)", kind: "group", x: SVC.map(s => s[0]),
+      series: CP.map(([k, t, col]) => { const A = coh(k).filter(r => r[`clinical_contact_${t}`] === "1"); return S(cpLabel([k, t], true), col, SVC.map(([, c]) => A.filter(r => hasC(r[`clinical_services_${t}`], c)).length), SVC.map(() => A.length)); }) });
+    // 8 multi-month dispensing
+    const MMD = [["Less than 3 months", DPC.or], ["3–5 months", DPC.lb], ["6 months", DPC.nv]];
+    COH2.forEach(([k, l, tps]) => { const C = coh(k);
+      pan({ id: `dpr-mmd${k}`, page: "Multi-month dispensing by cohort and time point", title: l, kind: "stack", x: tps.map(t => TPL[t]),
+        series: MMD.map(([lab, col]) => S(lab, col, tps.map(t => C.filter(r => mmdCat(r[`art_months_disp_${t}`]) === lab).length), tps.map(t => C.filter(r => mmdCat(r[`art_months_disp_${t}`])).length))) }); });
+    const allM = MMD.map(([lab]) => [lab, COH2.flatMap(([k, , tps]) => tps.map(t => coh(k).filter(r => mmdCat(r[`art_months_disp_${t}`]) === lab).length)).reduce((a, b) => a + b, 0)]);
+    const allT = allM.reduce((a, b) => a + b[1], 0); text.mmd = allM.map(([l, n]) => `${l}: ${n.toLocaleString()}${allT ? ` (${pc(n, allT)}%)` : ""}`);
+    // 9 documentation of key fields
+    const DOC = [["DSD model not documented", (r, t) => inCare(r, t), (r, t) => !/^[1-9]$/.test(r[`dsd_model_${t}`] || "")],
+      ["VL result (of tests done) not documented", (r, t) => r[`vl_done_${t}`] === "1", (r, t) => !["1", "2", "3"].includes(r[`vl_result_${t}`])],
+      ["OI status not documented", (r, t) => inCare(r, t), (r, t) => !["1", "2"].includes(r[`new_oi_${t}`])]];
+    pan({ id: "dpr-doc", page: "Documentation of key fields, by cohort and time point", title: "Not documented (% of RoCs the question applies to)", kind: "group", x: DOC.map(d => d[0]),
+      series: CP.map(([k, t, col]) => { const C = coh(k); return S(cpLabel([k, t]), col, DOC.map(([, den, f]) => C.filter(r => den(r, t) && f(r, t)).length), DOC.map(([, den]) => C.filter(r => den(r, t)).length)); }) });
+    // 10 NCD screening and conditions
+    pan({ id: "dpr-ncd", page: "NCD screening and other conditions", title: "NCD screening at clinical contacts", kind: "group", x: cpx,
+      series: [S("NCD screening", CP.map(([k]) => k === "1" ? DPC.lb : DPC.nv), CP.map(([k, t]) => coh(k).filter(r => r[`clinical_contact_${t}`] === "1" && hasC(r[`clinical_services_${t}`], "9")).length),
+        CP.map(([k, t]) => coh(k).filter(r => r[`clinical_contact_${t}`] === "1").length))] });
+    const COND = [["Zoster at baseline", r => hasC(r.other_oi_baseline, "2")], ["Oral thrush at baseline", r => hasC(r.other_oi_baseline, "4")],
+      ["Kaposi's sarcoma at baseline", r => hasC(r.other_oi_baseline, "10")], ["Cervical cancer at baseline", r => hasC(r.other_oi_baseline, "11")],
+      ["Weight loss, months 1–6", r => hasC(r.oi_diagnoses_6m, "8")], ["Cancer (any), months 1–6", r => hasC(r.oi_diagnoses_6m, "12")],
+      ["Diabetes detected, months 1–12", r => hasC(r.oi_diagnoses_6m, "13") || hasC(r.oi_diagnoses_12m, "13")], ["Hypotension, months 6–12", r => hasC(r.oi_diagnoses_12m, "11")]];
+    text.cond = [...COND.map(([l, f]) => [l, ...COH2.map(([k]) => coh(k).filter(f).length)]),
+      ...["6m", "12m", "24m"].map(t => [`Any OI, months ${PER[t].replace("M", "").replace("0-", "1–").replace("-", "–")}`, ...COH2.map(([k, , tps]) => { if (!tps.includes(t)) return "–";
+        const A = coh(k).filter(r => ["1", "2"].includes(r[`new_oi_${t}`])), n = A.filter(r => r[`new_oi_${t}`] === "1").length; return `${n} (${A.length ? (100 * n / A.length).toFixed(1) : "–"}%)`; })])];
+    // 11 AHD cascade
+    text.ahd = [];
+    COH2.forEach(([k, l, , col]) => { const C = coh(k), A = C.filter(isAHD);
+      const v = [C.length, C.filter(r => r.cd4_test_baseline === "1").length, C.filter(r => ["1", "2"].includes(r.cd4_result)).length, C.filter(r => r.cd4_result === "1").length,
+        A.filter(r => r.crag_test === "1").length, A.filter(r => r.crag_result === "2").length, A.filter(r => r.crag_result === "2" && r.cm_tx_started === "1").length];
+      pan({ id: `dpr-ahd${k}`, page: "AHD cascade by cohort", title: l, kind: "count", x: ["Initiated on ART", "CD4 done", "CD4 result available", "CD4 <200", "Serum CrAg done", "CrAg positive", "CM treatment"],
+        series: [S("RoCs", [col, col, col, col, DPC.pu, DPC.pu, DPC.pu], v, v.map(() => C.length))] });
+      text.ahd.push([`% of initiated: CD4 done ${pc(v[1], v[0]) ?? "–"}% | CD4 <200 ${pc(v[3], v[0]) ?? "–"}% | AHD-eligible ${pc(A.length, v[0]) ?? "–"}%`,
+        `Of AHD-eligible (${A.length}): TB-LAM ${pc(A.filter(r => r.tb_lam_test === "1").length, A.length) ?? "–"}% | Xpert ${pc(A.filter(r => r.xpert_mtb_test === "1").length, A.length) ?? "–"}% | CrAg ${pc(v[4], A.length) ?? "–"}%`]); });
+    // 12 high VL cascade (any time point, one count per RoC)
+    text.hvl = []; let drx = 0;
+    COH2.forEach(([k, l, tps]) => { const C = coh(k), any = f => C.filter(r => tps.some(t => r[`vl_result_${t}`] === "3" && f(r, t))).length;
+      const v = [any(() => true), any((r, t) => r[`eac_received_${t}`] === "1"), any((r, t) => r[`eac_complete_${t}`] === "1"), any((r, t) => r[`repeat_vl_done_${t}`] === "1"), any((r, t) => r[`repeat_vl_result_${t}`] === "1")];
+      drx += C.filter(r => tps.some(t => r[`hivdr_test_done_${t}`] === "1" || r[`regimen_optimized_${t}`] === "1" || ["2", "3"].includes(r[`regimen_decision_${t}`]))).length;
+      pan({ id: `dpr-hvl${k}`, page: "High VL cascade", title: `${l} (all time points)`, kind: "count", x: ["Total VL ≥1,000", "Received EAC", "Completed EAC", "Repeat VL", "Re-suppressed"],
+        series: [S("RoCs", [DPC.lb, DPC.gr, DPC.tl, DPC.or, DPC.pu], v, v.map(() => v[0]))] });
+      text.hvl.push(`EAC of high VL ${pc(v[1], v[0]) ?? "–"}% | completed of EAC ${pc(v[2], v[1]) ?? "–"}% | repeat VL of completed ${pc(v[3], v[2]) ?? "–"}%`); });
+    text.drx = drx;
+    return { panels, text, n: COH2.map(([k]) => coh(k).length) };
+  }
+
+  function renderDPR(P) {
+    const R = dprData(P), T = R.text, byId = Object.fromEntries(R.panels.map(p => [p.id, p]));
+    const counties = [...new Set(P.map(r => SITE[r._site]?.county).filter(Boolean))].sort();
+    const src = `<p class="dpr-src">Source: DPR 2026 patient record review${counties.length ? `, ${list3(counties)}` : ""}. 12M cohort n = ${R.n[0].toLocaleString()}; 24M cohort n = ${R.n[1].toLocaleString()}.</p>`;
+    const cv = (id, h = 300) => `<div class="chart" style="height:${h}px"><canvas id="${id}" role="img" aria-label="${esc(byId[id]?.title || id)}"></canvas></div>`;
+    const ttl = id => `<h4>${esc(byId[id].title)}</h4>`;
+    const page = (title, body, note = "") => `<section class="dpr-page"><h3>${title}</h3><div class="dpr-body">${body}${note ? `<p class="note">${note}</p>` : ""}${src}</div></section>`;
+    const side = (h, big, small) => `<div class="dpr-side"><b>${h}</b>${big ? `<div class="dpr-call">${big}</div>` : ""}${small ? `<p class="note">${small}</p>` : ""}</div>`;
+    const mini = (head, rows) => `<table class="dpr-tab"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    const sexT = T.sex.reduce((a, b) => a + b[1], 0), popT = T.pop.reduce((a, b) => a + b[1], 0);
+    const last = id => { const p = byId[id], i = p.x.length - 1, s = p.series.find(x => /^LIM/.test(x.label)); return s ? pc(s.n[i], s.d[i]) : null; };
+    const html = [
+      page("Recipient of care characteristics", `
+        <div class="dpr-grid2">${cv("dpr-coh", 240)}<div style="text-align:center"><div>Total number of RoCs sampled</div><div class="dpr-big">${T.N.toLocaleString()}</div>
+          <div class="dpr-tabs">${mini(["Sex", "Count", "%"], T.sex.map(([l, n]) => [l, n.toLocaleString(), `${pc(n, sexT)}%`]))}${mini(["Population type", "Count", "%"], T.pop.map(([l, n]) => [l, n.toLocaleString(), `${(100 * n / (popT || 1)).toFixed(1)}%`]))}</div>
+          ${T.kp.length ? `<p class="note">Key population records by category: ${T.kp.join(", ")}.</p>` : ""}</div></div>
+        <div class="dpr-grid2">${["dpr-age1", "dpr-age2"].map(id => `<div>${ttl(id)}${cv(id, 260)}</div>`).join("")}</div>`),
+      page("Recipient of care outcomes by cohort and time point", `<div class="dpr-grid3">${["dpr-out1", "dpr-out2"].map(id => `<div>${ttl(id)}${cv(id, 380)}</div>`).join("")}
+        ${side("Retention (alive and on ART) at 12 months", T.ret12.map(([s, v]) => `${s}: ${v ?? "–"}%`).join("<br>"), "% of RoCs initiated on ART; transfers out and deaths are carried forward (cumulative), as in the DPR 2022 template.")}</div>`),
+      page("ART model intensity among RoCs in care, by cohort and time point", `<div class="dpr-grid3">${["dpr-lim1", "dpr-lim2"].map(id => `<div>${ttl(id)}${cv(id, 380)}</div>`).join("")}
+        ${side("LIM enrolment at last time point", `24M cohort, 24M: ${last("dpr-lim2") ?? "–"}%<br>12M cohort, 12M: ${last("dpr-lim1") ?? "–"}%`, "Among RoCs alive and active on ART or who resumed care at that time point.")}</div>`),
+      page("Modified HIV care cascade", `<div class="dpr-grid3e">${[0, 1, 2].map(i => `<div><p class="dpr-sum">${T.casc[i][0]}<br><span class="muted">${T.casc[i][1]}</span></p>${ttl(`dpr-casc${i}`)}${cv(`dpr-casc${i}`, 300)}</div>`).join("")}</div>`,
+        "VL test done, suppressed and LIM enrolment are among RoCs in care at that time point (alive and active, or resumed care)."),
+      page("Modified HIV care cascade by time point (% of RoCs initiated)", `<div class="dpr-grid2">${["dpr-ct1", "dpr-ct2"].map(id => `<div>${ttl(id)}${cv(id, 360)}</div>`).join("")}</div>`),
+      page("ART model by cohort and time point", `<div class="dpr-grid3">${["dpr-mod1", "dpr-mod2"].map(id => `<div>${ttl(id)}${cv(id, 400)}</div>`).join("")}
+        ${side("Models at last time point", "", ["dpr-mod2", "dpr-mod1"].map(id => { const p = byId[id], i = p.x.length - 1; return `<b>${id === "dpr-mod2" ? "24M cohort, 24M" : "12M cohort, 12M"}:</b> ` + p.series.filter(s => s.n[i]).map(s => `${s.label.toLowerCase()} ${pc(s.n[i], s.d[i])}%`).join(", "); }).join("<br><br>"))}</div>`),
+      page("Clinical contacts and ART pickups, by cohort and period", `<div class="dpr-grid2">${["dpr-cc", "dpr-svc"].map(id => `<div>${ttl(id)}${cv(id, 340)}</div>`).join("")}</div>`, T.cc.join(" · ")),
+      page("Multi-month dispensing by cohort and time point", `<div class="dpr-grid3">${["dpr-mmd1", "dpr-mmd2"].map(id => `<div>${ttl(id)}${cv(id, 380)}</div>`).join("")}
+        ${side("All cohorts and time points", "", T.mmd.join("<br>"))}</div>`, "Among RoCs with the months of ART dispensed documented."),
+      page("Documentation of key fields, by cohort and time point", `${cv("dpr-doc", 360)}`,
+        "DSD model and OI status: among RoCs in care at that time point; VL result: among VL tests done. Client stability was not captured in the DPR 2026 tool."),
+      page("NCD screening and other conditions", `<div class="dpr-grid2"><div>${ttl("dpr-ncd")}${cv("dpr-ncd", 320)}</div>
+        <div><h4>Conditions recorded</h4>${mini(["Condition", "12M cohort", "24M cohort"], T.cond)}<p class="note">The DPR 2026 tool recorded NCD screening, not NCD diagnoses (except diabetes detected); % of NCD screening is among RoCs with a clinical contact in the period.</p></div></div>`),
+      page("AHD cascade by cohort", `<div class="dpr-grid2">${["dpr-ahd1", "dpr-ahd2"].map((id, i) => `<div><p class="dpr-sum">${T.ahd[i][0]}<br><span class="muted">${T.ahd[i][1]}</span></p>${ttl(id)}${cv(id, 320)}</div>`).join("")}</div>`,
+        "AHD-eligible: WHO stage 3/4, CD4 <200 or under 5 years. CrAg is shown of all AHD-eligible RoCs."),
+      page("High VL cascade", `<div class="dpr-grid2">${["dpr-hvl1", "dpr-hvl2"].map((id, i) => `<div><p class="dpr-sum">${T.hvl[i]}</p>${ttl(id)}${cv(id, 320)}</div>`).join("")}</div>`,
+        `One count per RoC across all time points. HIVDR test, regimen switch/substitution or optimised-regimen transition recorded for ${T.drx} RoC${T.drx === 1 ? "" : "s"}.`)
+    ].join("");
+    return { html, draw: () => R.panels.forEach(p => {
+      const s = p.series;
+      if (!s.length || s.every(x => x.d.every(d => !d))) { const el = document.getElementById(p.id); if (el) el.parentElement.innerHTML = `<div class="empty">No records with this information yet.</div>`; return; }
+      if (p.kind === "donut") return dchart(p.id, p.x, [{ label: s[0].label, color: s[0].color, data: s[0].n }], { donut: true });
+      if (p.kind === "count") return dchart(p.id, p.x, [{ label: s[0].label, color: s[0].color, data: s[0].n, nd: s[0].n.map((n, i) => `${pc(n, s[0].d[i]) ?? "–"}% of first bar`) }], { top: true, legend: false, yaxis: false, thick: 56 });
+      if (p.kind === "median") return dchart(p.id, p.x, [{ label: s[0].label, color: s[0].color, data: s[0].n, iqr: s[0].iqr, nd: s[0].d.map(d => `n=${d}`) }], { top: true, legend: false, ytitle: "Median contacts (IQR)", max: Math.max(1, ...s[0].iqr.filter(Boolean).map(q => q[1])) + 1 });
+      const ds = s.map(x => ({ label: x.label, color: x.color, data: x.n.map((n, i) => pc(n, x.d[i])), nd: x.n.map((n, i) => `${n}/${x.d[i]}`) }));
+      if (p.kind === "stack") return dchart(p.id, p.x, ds, { stacked: true, pct: true, thick: 90, wrap: 30 });
+      const top = Math.max(5, ...ds.flatMap(d => d.data).filter(v => v != null));
+      dchart(p.id, p.x, ds, { pct: true, top: true, legend: s.length > 1, max: Math.min(110, Math.ceil(top * 1.15)), yaxis: false, cat: 0.85, wrap: p.id === "dpr-doc" ? 30 : 14 });
+    }) };
+  }
+  const list3 = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+
+  // ---------------------------------------------------------------- download: analysis listing for the three datasets (Excel)
+  /** One workbook with the records that were analysed (current filters, pilot dropped, EMR preferred), the analysis
+   *  variables derived from them, and every number behind the charts. Identifiers are never included. */
+  function downloadAnalysisListing() {
+    const D = filtered(), NOT = new Set(["roc_id", "dob", "data_collector_id", "username", "deviceid", "phonenumber", "devicephonenum", "subscriberid", "simserial"]);
+    const val = v => v == null ? "" : /^-?\d+(\.\d+)?$/.test(String(v)) && String(v).length < 15 && !/^0\d/.test(String(v)) ? +v : String(v);
+    const lab = (t, k, v) => { const d = CODES[t].vars[k]; if (!d || v == null || v === "") return val(v);
+      const L = CODES[t].lists[d.list] || {}; return String(v).split(d.multi ? /\s+/ : /$^/).map(c => L[c] ?? c).join(d.multi ? "; " : ""); };
+    const colsOf = (t, rows) => { const seen = new Set(); rows.forEach(r => Object.keys(r).forEach(k => { if (k[0] !== "_" && !NOT.has(k) && k !== "data_source") seen.add(k); }));
+      const fo = Object.keys(CODES[t].q || {}).filter(k => seen.has(k)); return [...fo, ...[...seen].filter(k => !fo.includes(k)).sort()]; };
+    const yn = b => b ? "Yes" : "No", site = r => SITE[r._site] || {};
+    const loc = r => [r._site || "", site(r).name || r.facility_name || "", site(r).county || "", site(r).sub_county || "", site(r).mfl || r.mfl_code || ""];
+    const LOC = ["site_id_final", "facility_final", "county_final", "sub_county_final", "mfl_final"];
+    const sheets = [], filt = [["County", F("#f-county")], ["Sub-county", F("#f-sub")], ["Facility", F("#f-fac")], ["Facility level", F("#f-level")], ["Ownership", F("#f-own")],
+      ["Integration model", F("#f-model")], ["Patient data source", F("#f-src")], ["Cohort", F("#f-cohort")]].filter(x => x[1]);
+    // HF: every assessment in view; the latest per facility is the one analysed
+    const latest = {}; D.hf.forEach(r => { const k = r._site || r.mfl_code; if (!latest[k] || (r._date || "") > (latest[k]._date || "")) latest[k] = r; });
+    const used = new Set(Object.values(latest)), hc = colsOf("hf", D.hf);
+    const HFD = ["used_in_analysis", "integration_model_B15", "art_init_at_opd_B5", "art_refill_at_opd_B5", "init_moved_ccc_to_opd_B11_B13", "refill_moved_ccc_to_opd_B12_B14", "ccc_stopped_art_B3"];
+    sheets.push({ name: "HF listing", rows: [[...LOC, ...HFD, ...hc], ...D.hf.map(r => [...loc(r), yn(used.has(r)), lab("hf", "b15", r.b15), yn(r.b5_opd_init === "yes"), yn(r.b5_opd_refill === "yes"),
+      yn(r.b11 === "ccc" && r.b13 === "opd"), yn(r.b12 === "ccc" && r.b14 === "opd"), yn(["yes_closed", "yes_partial"].includes(r.b3)), ...hc.map(k => lab("hf", k, r[k]))])], widths: [8, 30, 12, 14, 9, ...HFD.map(() => 14), ...hc.map(() => 16)] });
+    // Patient-Level: records analysed, with the derived analysis variables
+    const P = D.pl, pcols = colsOf("pl", P), tpsOf = r => r.cohort === "2" ? ["6m", "12m", "24m"] : ["6m", "12m"];
+    const OL = CODES.pl.lists[CODES.pl.vars.care_status_6m.list];
+    const PLD = ["data_source", "cohort_label", "age_group", "ahd_eligible", "cd4_lt200",
+      ...["6m", "12m", "24m"].flatMap(t => [`outcome_${t}_carried`, `retained_${t}`, `in_care_${t}`, `dsd_intensity_${t}`, `mmd_${t}`, `vl_done_${t}_incare`, `vl_suppressed_${t}`]), "high_vl_any", "eac_any", "repeat_vl_any", "resuppressed_any"];
+    const anyT = (r, f) => tpsOf(r).some(t => r[`vl_result_${t}`] === "3" && f(t));
+    sheets.push({ name: "Patient-Level listing", rows: [[...LOC, ...PLD, ...pcols], ...P.map(r => [...loc(r), (r.data_source || r._source) === "EMR" ? "EMR" : "ODK",
+      r.cohort === "1" ? "12M cohort (2025)" : r.cohort === "2" ? "24M cohort (2024)" : "", ageGroup(r), yn(isAHD(r)), yn(r.cd4_result === "1"),
+      ...["6m", "12m", "24m"].flatMap(t => { if (!tpsOf(r).includes(t)) return ["", "", "", "", "", "", ""]; const o = outAt(r, t), ic = inCare(r, t);
+        return [o ? OL[o] || o : "Not documented", yn(o === "1"), yn(ic), ic ? intensity(r[`dsd_model_${t}`]) : "", mmdCat(r[`art_months_disp_${t}`]),
+          ic ? yn(r[`vl_done_${t}`] === "1") : "", r[`vl_done_${t}`] === "1" && ["1", "2", "3"].includes(r[`vl_result_${t}`]) ? yn(r[`vl_result_${t}`] === "1") : ""]; }),
+      yn(anyT(r, () => true)), yn(anyT(r, t => r[`eac_received_${t}`] === "1")), yn(anyT(r, t => r[`repeat_vl_done_${t}`] === "1")), yn(anyT(r, t => r[`repeat_vl_result_${t}`] === "1")),
+      ...pcols.map(k => lab("pl", k, r[k]))])], widths: [8, 30, 12, 14, 9, ...PLD.map(() => 14), ...pcols.map(() => 16)] });
+    // KII
+    const kc = colsOf("kii", D.kii), KG = { fully: "Fully integrated", mostly: "Partially integrated", partly: "Partially integrated", mostly_separate: "Separate HIV clinic", separate: "Separate HIV clinic", unsure: "Unsure" };
+    sheets.push({ name: "KII listing", rows: [[...LOC, "integration_group_1_1", ...kc], ...D.kii.map(r => [...loc(r), KG[r.s1_q1] || "", ...kc.map(k => lab("kii", k, r[k]))])], widths: [8, 30, 12, 14, 9, 20, ...kc.map(() => 16)] });
+    // numbers behind the charts
+    const R = dprData(P), cd = [["Page", "Chart", "Category / time point", "Series", "n", "Denominator", "%", "Note"]], shade = new Set();
+    R.panels.forEach(p => { cd.push([p.page, p.title, "", "", "", "", "", ""]); shade.add(cd.length - 1);
+      p.series.forEach(s => p.x.forEach((x, i) => cd.push(["", "", x, s.label, s.n[i] ?? "", s.d[i] ?? "", p.kind === "median" ? "" : (pc(s.n[i], s.d[i]) ?? ""),
+        p.kind === "median" && s.iqr[i] ? `median ${s.n[i]}, IQR ${s.iqr[i][0]}–${s.iqr[i][1]}; n = RoCs with a contact count` : ""]))); });
+    cd.push(["Conditions recorded", "", "", "", "", "", "", ""]); shade.add(cd.length - 1); R.text.cond.forEach(c => cd.push(["", "", c[0], "12M / 24M cohort", c[1], "", "", String(c[2])]));
+    const I = indicatorsByCohort(P), ks = COHORTS.map(c => c[0]);
+    const ind = [["Time point", "Indicator", "Item", ...ks.flatMap(k => [`${k} n`, `${k} N`, `${k} %`, `${k} 95% CI`])]], ishade = new Set();
+    ["Baseline", "6m", "12m", "24m"].forEach(tp => { ind.push([TP_LABEL[tp], "", "", ...ks.flatMap(() => ["", "", "", ""])]); ishade.add(ind.length - 1);
+      I.filter(x => x.tp === tp).forEach(x => ind.push(["", x.name, x.q, ...ks.flatMap(k => { const c = x.cells[k]; return !c ? ["", "", "", ""] : [c.num, c.den, c.pct ?? "", c.ci ? `${c.ci[0]}–${c.ci[1]}` : ""]; })])); });
+    const t1 = table1(P);
+    const out = [
+      { name: "README", widths: [26, 120], rows: [["Item", "Note"], ["Generated", new Date().toLocaleString("en-GB")], ["Data", DEMO ? "DEMO DATA (made up)" : "Live data from the Google Sheet"],
+        ["Filters applied", filt.length ? filt.map(x => `${x[0]}: ${x[1]}`).join("; ") : "none"],
+        ["HF listing", `${D.hf.length} HF assessments in view; ${used.size} facilities analysed (latest assessment per facility: used_in_analysis = Yes)`],
+        ["Patient-Level listing", `${P.length} records analysed (ODK ${P.filter(r => (r.data_source || r._source) !== "EMR").length}, EMR ${P.filter(r => (r.data_source || r._source) === "EMR").length}); ODK records of a facility + cohort that has EMR records are not used`],
+        ["KII listing", `${D.kii.length} key informant interviews analysed`],
+        ["Derived variables", "First columns of each listing (before the form questions) are the analysis variables used on the dashboard: carried-forward outcomes, in care (alive and active or resumed), DSD intensity (LIM / MIM), MMD category, VL flags, AHD"],
+        ["Chart data", "Every number behind the Patient outcomes report pages (n, denominator, %)"],
+        ["Indicators by cohort / Table 1", "As on the Patient outcomes tab (R analysis script definitions)"],
+        ["Excluded", "Pilot county (Nairobi); client identifiers (RoC ID / CCC, date of birth), phone numbers and data collector IDs"]] },
+      { name: "Assumptions & cleaning", widths: [6, 34, 120], rows: [["#", "Item", "Data cleaning rule / assumption"], ...ASSUMPTIONS.map(([k, t], i) => [i + 1, k, t])] },
+      ...sheets,
+      { name: "Chart data", rows: cd, shade, widths: [40, 46, 30, 46, 9, 12, 8, 50] },
+      { name: "Indicators by cohort", rows: ind, shade: ishade, widths: [30, 46, 16, ...ks.flatMap(() => [8, 8, 8, 13])] },
+      { name: "Table 1 baseline", rows: [t1.head, ...t1.rows], shade: new Set(t1.kinds.map((k, i) => k === "var" ? i + 1 : -1).filter(i => i > 0)), widths: [52, 20, 20, 20, 12] }];
+    const a = document.createElement("a"); a.href = URL.createObjectURL(xlsxBlob(out));
+    a.download = `DPR2026_Analysis_listing_${new Date().toISOString().slice(0, 10)}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
   }
 
   // ---------------------------------------------------------------- tab: data quality (per tool)
@@ -2729,6 +3027,7 @@ window.DPR_EMR_MAP = {
     $("#f-clear").addEventListener("click", () => { document.querySelectorAll(".filters select").forEach(x => x.value = ""); cascade(); render(); });
     $("#reload").addEventListener("click", refresh);
     $("#dl-pl")?.addEventListener("click", () => { try { downloadMergedPL(); } catch (e) { banner("Could not build the Patient-Level file: " + e.message, true); } });
+    $("#dl-list").addEventListener("click", () => { try { downloadAnalysisListing(); } catch (e) { banner("Could not build the analysis listing: " + e.message, true); } });
     $("#dl-freq")?.addEventListener("click", () => { try { downloadFrequencies(); } catch (e) { banner("Could not build the frequency file: " + e.message, true); } });
     $("#logout").addEventListener("click", () => { try { sessionStorage.removeItem("dpr-session"); } catch (e) {} location.reload(); });
     try { const t = localStorage.getItem("dpr-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
