@@ -1695,7 +1695,8 @@ window.DPR_EMR_MAP = {
     const subs = [...new Set(SITES.filter(s => !c || s.county === c).map(s => s.sub_county))].sort();
     $("#f-sub").innerHTML = `<option value="">All sub-counties</option>` + subs.map(x => `<option${x === sc ? " selected" : ""}>${esc(x)}</option>`).join("");
     if (sc && !subs.includes(sc)) $("#f-sub").value = "";
-    const facs = SITES.filter(s => pilotOK(s) && (!c || s.county === c) && (!F("#f-sub") || s.sub_county === F("#f-sub")));
+    const withData = new Set([...RAW.hf, ...RAW.pl, ...RAW.kii].map(r => r._site).filter(Boolean));
+    const facs = SITES.filter(s => pilotOK(s) && (!withData.size || withData.has(s.id)) && (!c || s.county === c) && (!F("#f-sub") || s.sub_county === F("#f-sub")));
     $("#f-fac").innerHTML = `<option value="">All facilities (${facs.length})</option>` + facs.map(s =>
       `<option value="${s.id}"${s.id === fac ? " selected" : ""}>${s.id} – ${esc(s.name)}${s.type === "reserve" ? " (reserve)" : ""}</option>`).join("");
     if (fac && !facs.some(s => s.id === fac)) $("#f-fac").value = "";
@@ -2385,7 +2386,7 @@ window.DPR_EMR_MAP = {
         `Tested of in care ${pc(v[2], ic.length) ?? "–"}% | suppressed of tested ${pc(v[3], v[2]) ?? "–"}%`]); });
     COH2.forEach(([k, l, tps]) => { const C = coh(k), N = tps.map(() => C.length);
       pan({ id: `dpr-ct${k}`, page: "Modified HIV care cascade by time point (% of RoCs initiated)", title: l, kind: "group", x: tps.map(t => TPL[t]),
-        series: [S("Initiated on ART", DPC.gy, N, N), S("Retained on ART", DPC.lb, tps.map(t => C.filter(r => outAt(r, t) === "1").length), N),
+        series: [S("Initiated on ART", DPC.dk, N, N), S("Retained on ART", DPC.lb, tps.map(t => C.filter(r => outAt(r, t) === "1").length), N),
           S("VL test done", DPC.pu, tps.map(t => C.filter(r => inCare(r, t) && r[`vl_done_${t}`] === "1").length), N),
           S("VL suppressed <200", DPC.gr, tps.map(t => C.filter(r => inCare(r, t) && r[`vl_done_${t}`] === "1" && r[`vl_result_${t}`] === "1").length), N)] }); });
     // 6 ART model (detail) among RoCs in care
@@ -2422,13 +2423,22 @@ window.DPR_EMR_MAP = {
     pan({ id: "dpr-ncd", page: "NCD screening and other conditions", title: "NCD screening at clinical contacts", kind: "group", x: cpx,
       series: [S("NCD screening", CP.map(([k]) => k === "1" ? DPC.lb : DPC.nv), CP.map(([k, t]) => coh(k).filter(r => r[`clinical_contact_${t}`] === "1" && hasC(r[`clinical_services_${t}`], "9")).length),
         CP.map(([k, t]) => coh(k).filter(r => r[`clinical_contact_${t}`] === "1").length))] });
-    const COND = [["Zoster at baseline", r => hasC(r.other_oi_baseline, "2")], ["Oral thrush at baseline", r => hasC(r.other_oi_baseline, "4")],
-      ["Kaposi's sarcoma at baseline", r => hasC(r.other_oi_baseline, "10")], ["Cervical cancer at baseline", r => hasC(r.other_oi_baseline, "11")],
-      ["Weight loss, months 1–6", r => hasC(r.oi_diagnoses_6m, "8")], ["Cancer (any), months 1–6", r => hasC(r.oi_diagnoses_6m, "12")],
-      ["Diabetes detected, months 1–12", r => hasC(r.oi_diagnoses_6m, "13") || hasC(r.oi_diagnoses_12m, "13")], ["Hypotension, months 6–12", r => hasC(r.oi_diagnoses_12m, "11")]];
-    text.cond = [...COND.map(([l, f]) => [l, ...COH2.map(([k]) => coh(k).filter(f).length)]),
-      ...["6m", "12m", "24m"].map(t => [`Any OI, months ${PER[t].replace("M", "").replace("0-", "1–").replace("-", "–")}`, ...COH2.map(([k, , tps]) => { if (!tps.includes(t)) return "–";
+    const NCDC = [["Diabetes detected, months 1–6", r => hasC(r.oi_diagnoses_6m, "13")], ["Diabetes detected, months 6–12", r => hasC(r.oi_diagnoses_12m, "13")],
+      ["Diabetes detected, months 12–24", r => hasC(r.oi_diagnoses_24m, "13")], ["Hypotension, months 1–6", r => hasC(r.oi_diagnoses_6m, "11")],
+      ["Hypotension, months 6–12", r => hasC(r.oi_diagnoses_12m, "11")], ["Cancer (any), months 1–6", r => hasC(r.oi_diagnoses_6m, "12")],
+      ["Cancer (any), months 6–12", r => hasC(r.oi_diagnoses_12m, "12")], ["Cervical cancer at baseline", r => hasC(r.other_oi_baseline, "11")]];
+    const OIC = [["Zoster / shingles at baseline", r => hasC(r.other_oi_baseline, "2")], ["Oral thrush at baseline", r => hasC(r.other_oi_baseline, "4")],
+      ["Bacterial pneumonia at baseline", r => hasC(r.other_oi_baseline, "3")], ["PCP at baseline", r => hasC(r.other_oi_baseline, "7")],
+      ["Kaposi's sarcoma at baseline", r => hasC(r.other_oi_baseline, "10")], ["Shingles, months 1–6", r => hasC(r.oi_diagnoses_6m, "2")],
+      ["Pneumonia, months 1–6", r => hasC(r.oi_diagnoses_6m, "3")], ["Thrush (oral / vaginal), months 1–6", r => hasC(r.oi_diagnoses_6m, "5")],
+      ["Weight loss, months 1–6", r => hasC(r.oi_diagnoses_6m, "8")], ["STI, months 1–6", r => hasC(r.oi_diagnoses_6m, "10")]];
+    const cnt = rows => rows.map(([l, f]) => [l, ...COH2.map(([k]) => coh(k).filter(f).length)]);
+    text.ncd = cnt(NCDC).filter(x => !/12–24/.test(x[0]) || x[2]).map(x => /12–24/.test(x[0]) ? [x[0], "–", x[2]] : x);
+    text.oi = [...cnt(OIC), ...["6m", "12m", "24m"].map(t => [`Any new OI, months ${PER[t].replace("M", "").replace("0-", "1–").replace("-", "–")}`, ...COH2.map(([k, , tps]) => { if (!tps.includes(t)) return "–";
         const A = coh(k).filter(r => ["1", "2"].includes(r[`new_oi_${t}`])), n = A.filter(r => r[`new_oi_${t}`] === "1").length; return `${n} (${A.length ? (100 * n / A.length).toFixed(1) : "–"}%)`; })])];
+    pan({ id: "dpr-oi", page: "Opportunistic infections and other conditions", title: "New OI in the period (% of RoCs with OI status documented)", kind: "group", x: cpx,
+      series: [S("New OI", CP.map(([k]) => k === "1" ? DPC.lb : DPC.nv), CP.map(([k, t]) => coh(k).filter(r => r[`new_oi_${t}`] === "1").length),
+        CP.map(([k, t]) => coh(k).filter(r => ["1", "2"].includes(r[`new_oi_${t}`])).length))] });
     // 11 AHD cascade
     text.ahd = [];
     COH2.forEach(([k, l, , col]) => { const C = coh(k), A = C.filter(isAHD);
@@ -2481,8 +2491,10 @@ window.DPR_EMR_MAP = {
         ${side("All cohorts and time points", "", T.mmd.join("<br>"))}</div>`, "Among RoCs with the months of ART dispensed documented."),
       page("Documentation of key fields, by cohort and time point", `${cv("dpr-doc", 360)}`,
         "DSD model and OI status: among RoCs in care at that time point; VL result: among VL tests done. Client stability was not captured in the DPR 2026 tool."),
-      page("NCD screening and other conditions", `<div class="dpr-grid2"><div>${ttl("dpr-ncd")}${cv("dpr-ncd", 320)}</div>
-        <div><h4>Conditions recorded</h4>${mini(["Condition", "12M cohort", "24M cohort"], T.cond)}<p class="note">The DPR 2026 tool recorded NCD screening, not NCD diagnoses (except diabetes detected); % of NCD screening is among RoCs with a clinical contact in the period.</p></div></div>`),
+      page("NCD screening and NCDs recorded", `<div class="dpr-grid2"><div>${ttl("dpr-ncd")}${cv("dpr-ncd", 320)}</div>
+        <div><h4>NCDs recorded (number of RoCs)</h4>${mini(["Condition", "12M cohort", "24M cohort"], T.ncd)}<p class="note">NCD screening is among RoCs with a clinical contact in the period. The tool captures NCD screening and a few NCD findings (diabetes detected, hypotension, cancer); hypertension diagnoses were not collected.</p></div></div>`),
+      page("Opportunistic infections and other conditions", `<div class="dpr-grid2"><div>${ttl("dpr-oi")}${cv("dpr-oi", 320)}</div>
+        <div><h4>OIs and HIV-related conditions recorded (number of RoCs)</h4>${mini(["Condition", "12M cohort", "24M cohort"], T.oi)}<p class="note">Baseline = OIs diagnosed at ART initiation (Q49); months 1–6 = OIs and other problems diagnosed in the first 6 months (Q82). Any new OI: % of RoCs with OI status documented (Yes / No).</p></div></div>`),
       page("AHD cascade by cohort", `<div class="dpr-grid2">${["dpr-ahd1", "dpr-ahd2"].map((id, i) => `<div><p class="dpr-sum">${T.ahd[i][0]}<br><span class="muted">${T.ahd[i][1]}</span></p>${ttl(id)}${cv(id, 320)}</div>`).join("")}</div>`,
         "AHD-eligible: WHO stage 3/4, CD4 <200 or under 5 years. CrAg is shown of all AHD-eligible RoCs."),
       page("High VL cascade", `<div class="dpr-grid2">${["dpr-hvl1", "dpr-hvl2"].map((id, i) => `<div><p class="dpr-sum">${T.hvl[i]}</p>${ttl(id)}${cv(id, 320)}</div>`).join("")}</div>`,
@@ -2539,32 +2551,7 @@ window.DPR_EMR_MAP = {
     // KII
     const kc = colsOf("kii", D.kii), KG = { fully: "Fully integrated", mostly: "Partially integrated", partly: "Partially integrated", mostly_separate: "Separate HIV clinic", separate: "Separate HIV clinic", unsure: "Unsure" };
     sheets.push({ name: "KII listing", rows: [[...LOC, "integration_group_1_1", ...kc], ...D.kii.map(r => [...loc(r), KG[r.s1_q1] || "", ...kc.map(k => lab("kii", k, r[k]))])], widths: [8, 30, 12, 14, 9, 20, ...kc.map(() => 16)] });
-    // numbers behind the charts
-    const R = dprData(P), cd = [["Page", "Chart", "Category / time point", "Series", "n", "Denominator", "%", "Note"]], shade = new Set();
-    R.panels.forEach(p => { cd.push([p.page, p.title, "", "", "", "", "", ""]); shade.add(cd.length - 1);
-      p.series.forEach(s => p.x.forEach((x, i) => cd.push(["", "", x, s.label, s.n[i] ?? "", s.d[i] ?? "", p.kind === "median" ? "" : (pc(s.n[i], s.d[i]) ?? ""),
-        p.kind === "median" && s.iqr[i] ? `median ${s.n[i]}, IQR ${s.iqr[i][0]}–${s.iqr[i][1]}; n = RoCs with a contact count` : ""]))); });
-    cd.push(["Conditions recorded", "", "", "", "", "", "", ""]); shade.add(cd.length - 1); R.text.cond.forEach(c => cd.push(["", "", c[0], "12M / 24M cohort", c[1], "", "", String(c[2])]));
-    const I = indicatorsByCohort(P), ks = COHORTS.map(c => c[0]);
-    const ind = [["Time point", "Indicator", "Item", ...ks.flatMap(k => [`${k} n`, `${k} N`, `${k} %`, `${k} 95% CI`])]], ishade = new Set();
-    ["Baseline", "6m", "12m", "24m"].forEach(tp => { ind.push([TP_LABEL[tp], "", "", ...ks.flatMap(() => ["", "", "", ""])]); ishade.add(ind.length - 1);
-      I.filter(x => x.tp === tp).forEach(x => ind.push(["", x.name, x.q, ...ks.flatMap(k => { const c = x.cells[k]; return !c ? ["", "", "", ""] : [c.num, c.den, c.pct ?? "", c.ci ? `${c.ci[0]}–${c.ci[1]}` : ""]; })])); });
-    const t1 = table1(P);
-    const out = [
-      { name: "README", widths: [26, 120], rows: [["Item", "Note"], ["Generated", new Date().toLocaleString("en-GB")], ["Data", DEMO ? "DEMO DATA (made up)" : "Live data from the Google Sheet"],
-        ["Filters applied", filt.length ? filt.map(x => `${x[0]}: ${x[1]}`).join("; ") : "none"],
-        ["HF listing", `${D.hf.length} HF assessments in view; ${used.size} facilities analysed (latest assessment per facility: used_in_analysis = Yes)`],
-        ["Patient-Level listing", `${P.length} records analysed (ODK ${P.filter(r => (r.data_source || r._source) !== "EMR").length}, EMR ${P.filter(r => (r.data_source || r._source) === "EMR").length}); ODK records of a facility + cohort that has EMR records are not used`],
-        ["KII listing", `${D.kii.length} key informant interviews analysed`],
-        ["Derived variables", "First columns of each listing (before the form questions) are the analysis variables used on the dashboard: carried-forward outcomes, in care (alive and active or resumed), DSD intensity (LIM / MIM), MMD category, VL flags, AHD"],
-        ["Chart data", "Every number behind the Patient outcomes report pages (n, denominator, %)"],
-        ["Indicators by cohort / Table 1", "As on the Patient outcomes tab (R analysis script definitions)"],
-        ["Excluded", "Pilot county (Nairobi); client identifiers (RoC ID / CCC, date of birth), phone numbers and data collector IDs"]] },
-      { name: "Assumptions & cleaning", widths: [6, 34, 120], rows: [["#", "Item", "Data cleaning rule / assumption"], ...ASSUMPTIONS.map(([k, t], i) => [i + 1, k, t])] },
-      ...sheets,
-      { name: "Chart data", rows: cd, shade, widths: [40, 46, 30, 46, 9, 12, 8, 50] },
-      { name: "Indicators by cohort", rows: ind, shade: ishade, widths: [30, 46, 16, ...ks.flatMap(() => [8, 8, 8, 13])] },
-      { name: "Table 1 baseline", rows: [t1.head, ...t1.rows], shade: new Set(t1.kinds.map((k, i) => k === "var" ? i + 1 : -1).filter(i => i > 0)), widths: [52, 20, 20, 20, 12] }];
+    const out = sheets;
     const a = document.createElement("a"); a.href = URL.createObjectURL(xlsxBlob(out));
     a.download = `DPR2026_Analysis_listing_${new Date().toISOString().slice(0, 10)}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
   }
@@ -3007,6 +2994,7 @@ window.DPR_EMR_MAP = {
     if (DEMO) banner("Demo mode: the numbers below are made up. Put your Google Sheet ID in <code>config.js</code> to show the real assessment data.");
     $("#updated").textContent = `Updated ${new Date().toLocaleString()}`; $("#reload").disabled = false;
     renderSources();
+    cascade();
     render();
   }
   function init() {
